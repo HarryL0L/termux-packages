@@ -5,7 +5,7 @@ TERMUX_PKG_LICENSE_FILE="LICENSE, LICENSE-BRICKS.md"
 TERMUX_PKG_MAINTAINER="@HarryL0L"
 TERMUX_PKG_VERSION=0.2.0
 TERMUX_PKG_SRCURL=git+https://github.com/HarryL0L/Veena-music
-TERMUX_PKG_GIT_BRANCH=ccr-3f814d11-1hbsff
+TERMUX_PKG_GIT_BRANCH=main
 TERMUX_PKG_DEPENDS="fontconfig, hicolor-icon-theme, libwayland, libx11, libxcursor, libxi, libxkbcommon, libxrandr"
 # Japanese, Chinese and Korean song titles and lyrics.
 TERMUX_PKG_RECOMMENDS="otf-noto-sans-cjk"
