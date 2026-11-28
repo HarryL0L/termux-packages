@@ -6,20 +6,25 @@ TERMUX_PKG_MAINTAINER="@HarryL0L"
 TERMUX_PKG_VERSION=0.2.0
 TERMUX_PKG_SRCURL=git+https://github.com/HarryL0L/Veena-music
 TERMUX_PKG_GIT_BRANCH=main
-TERMUX_PKG_DEPENDS="fontconfig, hicolor-icon-theme, libwayland, libx11, libxcursor, libxi, libxkbcommon, libxrandr"
+# Sound goes through ALSA into PulseAudio (alsa-plugins makes PulseAudio
+# ALSA's default), so the desktop's volume controls see Veena.
+TERMUX_PKG_DEPENDS="alsa-lib, alsa-plugins, fontconfig, hicolor-icon-theme, libwayland, libx11, libxcursor, libxi, libxkbcommon, libxrandr, pulseaudio"
 # Japanese, Chinese and Korean song titles and lyrics.
 TERMUX_PKG_RECOMMENDS="otf-noto-sans-cjk"
 TERMUX_PKG_BUILD_DEPENDS="libxcb"
 TERMUX_PKG_BUILD_IN_SRC=true
 
-# Windowing (and font) crates whose "linux" code paths should apply to
-# Termux, the way alacritty and wezterm are built. fontique on Linux uses
-# fontconfig, which finds Termux's fonts and falls back per script (CJK and
-# so on); its Android path only reads /system/fonts without fallback. Audio (cpal -> AAudio) and system crates
-# stay Android builds: AAudio works in Termux.
-_WINDOWING_CRATES="winit i-slint-backend-winit i-slint-backend-selector slint
+# Crates whose "linux" code paths should apply to Termux, the way alacritty
+# and wezterm are built:
+# - windowing: X11 and Wayland, as on Linux;
+# - fontique: fontconfig, which finds Termux's fonts and falls back per
+#   script (CJK and so on); its Android path only reads /system/fonts;
+# - cpal: ALSA (into PulseAudio) instead of AAudio, so Plasma and other
+#   desktops list Veena in their volume controls and show it playing.
+_LINUX_PATH_CRATES="winit i-slint-backend-winit i-slint-backend-selector slint
 softbuffer glutin glutin_egl_sys glutin_glx_sys smithay-client-toolkit
-wayland-cursor x11rb accesskit_winit arboard fontique yeslogic-fontconfig-sys"
+wayland-cursor x11rb accesskit_winit arboard fontique yeslogic-fontconfig-sys
+cpal"
 
 # Runs before the *.patch files are applied: they patch vendored crates
 # (after the linux/android swap), so the vendor folder must exist by then.
@@ -29,7 +34,7 @@ termux_step_post_get_source() {
 	cargo vendor --versioned-dirs vendor > "$TERMUX_PKG_TMPDIR"/vendor-config.toml
 
 	local name dir
-	for name in $_WINDOWING_CRATES; do
+	for name in $_LINUX_PATH_CRATES; do
 		for dir in vendor/"$name"-[0-9]*; do
 			[ -d "$dir" ] || continue
 			find "$dir" -type f \( -name '*.rs' -o -name Cargo.toml \) -print0 | \
@@ -51,7 +56,7 @@ termux_step_pre_configure() {
 	# Edited crates no longer match their file checksums; keep the
 	# package checksum the lock file checks.
 	local name dir
-	for name in $_WINDOWING_CRATES; do
+	for name in $_LINUX_PATH_CRATES; do
 		for dir in vendor/"$name"-[0-9]*; do
 			[ -f "$dir/.cargo-checksum.json" ] || continue
 			sed -i 's/"files":{[^}]*}/"files":{}/' "$dir/.cargo-checksum.json"
@@ -60,23 +65,6 @@ termux_step_pre_configure() {
 
 	mkdir -p .cargo
 	cp "$TERMUX_PKG_TMPDIR"/vendor-config.toml .cargo/config.toml
-
-	# Audio goes through AAudio (Android 8, API 26), which isn't in the
-	# API 24 sysroot Termux builds against. Link against libaaudio alone, from the NDK's API 26
-	# libraries (or the device's own when building on the phone); at run
-	# time Android's libaaudio.so is used.
-	local aaudio_dir="$TERMUX_PKG_TMPDIR/aaudio"
-	mkdir -p "$aaudio_dir"
-	if [ "$TERMUX_ON_DEVICE_BUILD" = "true" ]; then
-		local system_lib=/system/lib
-		[ "$TERMUX_ARCH_BITS" = 64 ] && system_lib=/system/lib64
-		ln -sf "$system_lib/libaaudio.so" "$aaudio_dir/libaaudio.so"
-	else
-		cp "$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/$TERMUX_HOST_PLATFORM/26/libaaudio.so" \
-			"$aaudio_dir/libaaudio.so"
-	fi
-	local env_host="${CARGO_TARGET_NAME//-/_}"
-	export CARGO_TARGET_${env_host@U}_RUSTFLAGS+=" -L $aaudio_dir"
 }
 
 termux_step_make() {
